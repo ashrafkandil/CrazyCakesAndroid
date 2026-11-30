@@ -46,13 +46,11 @@ private val priceItems = listOf("custom", "sculpted", "wedding", "cupcakes")
 fun PricingScreen(onNavigate: (Screen) -> Unit) {
     val isWide = rememberIsWide()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 56.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 56.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Column(
             modifier = Modifier.widthIn(max = 900.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -71,12 +69,14 @@ fun PricingScreen(onNavigate: (Screen) -> Unit) {
                     .clip(RoundedCornerShape(12.dp))
                     .background(Muted),
             ) {
-                AppImage(
-                    src = "/assets/crazy/pricing.jpeg",
-                    contentDescription = ContentRepository.text("pricing.imageAlt"),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
+                ContentRepository.pricingImageUrl()?.let { imageUrl ->
+                    AppImage(
+                        src = imageUrl,
+                        contentDescription = ContentRepository.text("pricing.imageAlt"),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(36.dp))
 
@@ -147,4 +147,5 @@ fun PricingScreen(onNavigate: (Screen) -> Unit) {
             }
         }
     }
+  }
 }

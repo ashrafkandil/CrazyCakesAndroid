@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,10 +28,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +40,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -59,8 +57,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,8 +73,6 @@ import com.marwacrazycakes.app.ui.theme.Inter
 import com.marwacrazycakes.app.ui.theme.Muted
 import com.marwacrazycakes.app.ui.theme.MutedForeground
 import com.marwacrazycakes.app.ui.theme.Primary
-import kotlin.math.ceil
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -91,26 +85,23 @@ fun rememberIsPortrait(): Boolean {
     return configuration.screenHeightDp >= configuration.screenWidthDp
 }
 
-private val assetBitmapCache = mutableMapOf<String, ImageBitmap>()
-
 @Composable
-fun rememberAssetBitmap(path: String): ImageBitmap? {
+private fun rememberBrandAssetBitmap(assetPath: String): ImageBitmap? {
     val context = LocalContext.current
-    return produceState<ImageBitmap?>(initialValue = synchronized(assetBitmapCache) { assetBitmapCache[path] }, path) {
-        if (value == null) {
-            value = withContext(Dispatchers.IO) {
-                context.assets.open(path).use { stream ->
-                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+    var bitmap by remember(assetPath) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(assetPath) {
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                context.assets.open(assetPath).use { input ->
+                    BitmapFactory.decodeStream(input)?.asImageBitmap()
                 }
-            }?.also { decoded -> synchronized(assetBitmapCache) { assetBitmapCache[path] = decoded } }
+            }.getOrNull()
         }
-    }.value
+    }
+    return bitmap
 }
 
-/**
- * Loads the remote content-pack copy of an image when available and falls back to
- * the bundled asset, matching the React Native `LocalImage` component.
- */
+/** Loads images only from absolute Cloudflare URLs supplied by the Turso images table. */
 @Composable
 fun AppImage(
     src: String,
@@ -119,76 +110,55 @@ fun AppImage(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val revision by ContentRepository.revision.collectAsState()
-    val contentVersion by ContentRepository.contentVersion.collectAsState()
-    val remote = remember(src, revision, contentVersion) {
-        if (contentVersion == "bundled") null else ContentRepository.contentMediaUrl(src)
-    }
-    val asset = remember(src) { ContentRepository.assetUri(src) }
-    var remoteFailed by remember(src, revision, contentVersion) { mutableStateOf(false) }
-    if (asset == null && (remote == null || remoteFailed)) {
+    val remote = remember(src, revision) { ContentRepository.contentMediaUrl(src) }
+    if (remote == null) {
         Box(modifier = modifier.background(Muted))
         return
     }
-    if (remote == null || remoteFailed) {
-        AsyncImage(
-            model = asset,
+    AsyncImage(
+        model = remote,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        contentScale = contentScale,
+        placeholder = ColorPainter(Muted),
+        error = ColorPainter(Muted),
+    )
+}
+
+/** Loads a non-gallery brand or page image packaged in app/src/main/assets/images. */
+@Composable
+fun BrandAssetImage(
+    assetPath: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Fit,
+) {
+    val bitmap = rememberBrandAssetBitmap(assetPath)
+    if (bitmap == null) {
+        Box(modifier = modifier.background(Muted))
+    } else {
+        Image(
+            bitmap = bitmap!!,
             contentDescription = contentDescription,
             modifier = modifier,
             contentScale = contentScale,
-            placeholder = ColorPainter(Muted),
-            error = ColorPainter(Muted),
-        )
-        return
-    }
-    // Show the bundled asset immediately, then let the validated content-pack copy
-    // replace it once it has downloaded. If the remote copy fails, the bundled
-    // image simply stays in place.
-    Box(modifier = modifier) {
-        AsyncImage(
-            model = asset,
-            contentDescription = contentDescription,
-            modifier = Modifier.matchParentSize(),
-            contentScale = contentScale,
-            placeholder = ColorPainter(Muted),
-            error = ColorPainter(Muted),
-        )
-        AsyncImage(
-            model = remote,
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-            contentScale = contentScale,
-            onError = { remoteFailed = true },
         )
     }
 }
 
-/** Tiled logo watermark used behind screens and inside gallery tiles. */
+/**
+ * Flat backdrop layer. The repeating-logo texture was removed so screens sit
+ * on a single solid theme color: this layer is transparent and the screen's
+ * own background shows through. The signature is kept so call sites are
+ * unchanged.
+ */
 @Composable
 fun WatermarkPattern(
     modifier: Modifier = Modifier,
-    tileSize: Dp = 88.dp,
-    opacity: Float = 0.055f,
+    @Suppress("UNUSED_PARAMETER") tileSize: Dp = 88.dp,
+    @Suppress("UNUSED_PARAMETER") opacity: Float = 0.055f,
 ) {
-    val bitmap = rememberAssetBitmap("images/logo.png")
-    val tilePx = with(LocalDensity.current) { tileSize.toPx() }
-    Canvas(modifier = modifier) {
-        val image = bitmap ?: return@Canvas
-        if (tilePx <= 0f) return@Canvas
-        val columns = ceil(size.width / tilePx).toInt().coerceAtLeast(1)
-        val rows = ceil(size.height / tilePx).toInt().coerceAtLeast(1)
-        val tile = ceil(tilePx).toInt()
-        for (row in 0 until rows) {
-            for (column in 0 until columns) {
-                drawImage(
-                    image = image,
-                    dstOffset = IntOffset((column * tilePx).roundToInt(), (row * tilePx).roundToInt()),
-                    dstSize = IntSize(tile, tile),
-                    alpha = opacity,
-                    filterQuality = FilterQuality.Low,
-                )
-            }
-        }
-    }
+    Box(modifier = modifier)
 }
 
 @Composable
@@ -387,11 +357,10 @@ fun BrandFooter() {
                 modifier = Modifier.size(64.dp).background(Color.White, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                AppImage(
-                    src = "/assets/crazy/logo.png",
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    contentScale = ContentScale.Fit,
+                BrandAssetImage(
+                    assetPath = "images/logo.png",
+                    contentDescription = "Marwa Crazy Cakes",
+                    modifier = Modifier.fillMaxWidth().height(64.dp).clip(CircleShape).padding(5.dp),
                 )
             }
             Column {

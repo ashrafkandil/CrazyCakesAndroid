@@ -35,7 +35,6 @@ same content and behave the same way.
 
    ```properties
    sdk.dir=C\:\\Users\\you\\AppData\\Local\\Android\\Sdk
-   GEMINI_API_KEY=your-restricted-gemini-key
    # Optional:
    # GEMINI_MODEL=gemini-flash-lite-latest
    # GEMINI_API_BASE_URL=https://generativelanguage.googleapis.com
@@ -60,13 +59,12 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 | Key | Purpose | Default |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | Gemini key for Sprinkles; embedded in the APK at build time | empty |
 | `GEMINI_MODEL` | Preferred model; the app falls back through a model chain | empty |
 | `GEMINI_API_BASE_URL` | Gemini-compatible API base | `https://generativelanguage.googleapis.com` |
 | `MOBILE_CONTENT_URL` | Hosted content pack root | `https://ashrafkandil.github.io/CrazyCakesMobile/mobile-content` |
 
-`GEMINI_API_KEY` and `MOBILE_CONTENT_URL` are compiled into `BuildConfig`. Use a restricted API key
-and rotate it if it leaks, exactly as noted in the React Native README.
+The Gemini key is loaded from the Turso `content` row named `GEMINI_API_KEY` during app startup.
+`MOBILE_CONTENT_URL` is compiled into `BuildConfig`.
 
 ## Architecture
 

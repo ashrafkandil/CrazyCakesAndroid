@@ -16,8 +16,7 @@ import org.json.JSONObject
 
 /**
  * Direct-to-Gemini client, ported from the React Native `src/assistant/client.ts`.
- * The key is supplied at build time as `GEMINI_API_KEY` in local.properties or the
- * environment, never committed to the repository.
+ * The key is loaded from the shared Turso content table during app startup.
  */
 object AssistantClient {
 
@@ -40,12 +39,12 @@ object AssistantClient {
         val audio: VoiceClip? = null,
     )
 
-    fun isConfigured(): Boolean = BuildConfig.GEMINI_API_KEY.trim().isNotEmpty()
+    fun isConfigured(): Boolean = ContentRepository.geminiApiKey().isNotBlank()
 
     suspend fun ask(request: Request): AssistantReply = withContext(Dispatchers.IO) {
         if (!isConfigured()) {
             throw AssistantException(
-                "The assistant isn't set up yet. Add GEMINI_API_KEY to local.properties and rebuild the app.",
+                "The assistant isn't configured. Add a valid GEMINI_API_KEY value to the Turso content table.",
             )
         }
         val categories = ContentRepository.getGallery().categories
@@ -145,7 +144,7 @@ object AssistantClient {
         connection.readTimeout = timeoutMs.coerceAtMost(35_000).toInt()
         connection.doOutput = true
         connection.setRequestProperty("content-type", "application/json")
-        connection.setRequestProperty("x-goog-api-key", BuildConfig.GEMINI_API_KEY.trim())
+        connection.setRequestProperty("x-goog-api-key", ContentRepository.geminiApiKey().trim())
         try {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode

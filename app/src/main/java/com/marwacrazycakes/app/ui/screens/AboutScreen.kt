@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.marwacrazycakes.app.Screen
 import com.marwacrazycakes.app.data.ContentRepository
-import com.marwacrazycakes.app.ui.components.AppImage
+import com.marwacrazycakes.app.ui.components.BrandAssetImage
 import com.marwacrazycakes.app.ui.components.PrimaryButton
 import com.marwacrazycakes.app.ui.components.ScriptTitle
 import com.marwacrazycakes.app.ui.components.SectionHeading
@@ -46,13 +46,11 @@ fun AboutScreen(onNavigate: (Screen) -> Unit) {
     val isWide = rememberIsWide()
     val maxWidth = if (isWide) 900.dp else 640.dp
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 64.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 64.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Column(
             modifier = Modifier.widthIn(max = maxWidth).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -78,8 +76,8 @@ fun AboutScreen(onNavigate: (Screen) -> Unit) {
                     .border(8.dp, Card, RoundedCornerShape(12.dp))
                     .background(Card),
             ) {
-                AppImage(
-                    src = "/assets/crazy/Marwa.png",
+                BrandAssetImage(
+                    assetPath = "images/Marwa.png",
                     contentDescription = ContentRepository.text("about.imageAlt"),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
@@ -193,4 +191,5 @@ fun AboutScreen(onNavigate: (Screen) -> Unit) {
             }
         }
     }
+  }
 }

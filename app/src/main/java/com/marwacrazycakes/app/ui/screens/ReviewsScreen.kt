@@ -25,8 +25,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,13 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.px
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogProperties
 import com.marwacrazycakes.app.data.ContentRepository
 import com.marwacrazycakes.app.data.Testimonial
 import com.marwacrazycakes.app.data.submitReview
-import com.marwacrazycakes.app.ui.components.AppImage
+import com.marwacrazycakes.app.ui.components.BrandAssetImage
 import com.marwacrazycakes.app.ui.components.ScriptTitle
 import com.marwacrazycakes.app.ui.components.cardShadow
 import com.marwacrazycakes.app.ui.components.openUrl
@@ -88,15 +86,6 @@ fun ReviewsScreen() {
     var submitError by remember { mutableStateOf<String?>(null) }
     var submitSuccess by remember { mutableStateOf(false) }
 
-    // Add review dialog state
-    var showAddReviewDialog by remember { mutableStateOf(false) }
-    var reviewName by remember { mutableStateOf("") }
-    var reviewQuote by remember { mutableStateOf("") }
-    var reviewRating by remember { mutableStateOf(5) }
-    var isSubmitting by remember { mutableStateOf(false) }
-    var submitError by remember { mutableStateOf<String?>(null) }
-    var submitSuccess by remember { mutableStateOf(false) }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -109,8 +98,8 @@ fun ReviewsScreen() {
                 .height(bannerHeight)
                 .background(Muted),
         ) {
-            AppImage(
-                src = "/assets/crazy/Testimony.png",
+            BrandAssetImage(
+                assetPath = "images/Testimony.png",
                 contentDescription = ContentRepository.text("reviews.hero.title"),
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -267,52 +256,54 @@ fun ReviewsScreen() {
                         submitSuccess = false
                     },
                     confirmButton = {
-                        Text(
-                            text = if (isSubmitting) "Submitting..." else (if (submitSuccess) "Done" else "Submit"),
-                            style = TextStyle(
-                                fontFamily = Inter,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 15.sp,
-                                color = PrimaryForeground,
-                            ),
-                        )
-                    },
-                    onConfirm = {
-                        if (!isSubmitting && !submitSuccess) {
-                            if (reviewName.trim().isNotEmpty() && reviewQuote.trim().isNotEmpty()) {
-                                isSubmitting = true
-                                submitError = null
-                                CoroutineScope(Dispatchers.IO).launch {
-                                    val result = submitReview(reviewName.trim(), reviewQuote.trim(), reviewRating)
-                                    androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { snapshot ->
-                                        if (result.isSuccess) {
-                                            submitSuccess = true
-                                            reviewName = ""
-                                            reviewQuote = ""
-                                        } else {
-                                            submitError = result.errorMessage
+                        Button(
+                            onClick = {
+                                when {
+                                    isSubmitting -> Unit
+                                    submitSuccess -> {
+                                        showAddReviewDialog = false
+                                        submitSuccess = false
+                                    }
+                                    reviewName.trim().isEmpty() -> submitError = "Please enter your name"
+                                    reviewQuote.trim().isEmpty() -> submitError = "Please enter your review"
+                                    else -> {
+                                        val author = reviewName.trim()
+                                        val quote = reviewQuote.trim()
+                                        isSubmitting = true
+                                        submitError = null
+                                        CoroutineScope(Dispatchers.IO).launch {
+                                            val result = submitReview(author, quote, reviewRating)
+                                            androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                                                if (result.isSuccess) {
+                                                    submitSuccess = true
+                                                    reviewName = ""
+                                                    reviewQuote = ""
+                                                } else {
+                                                    submitError = result.errorMessage
+                                                }
+                                                isSubmitting = false
+                                            }
                                         }
-                                        isSubmitting = false
                                     }
                                 }
-                            } else {
-                                submitError = if (reviewName.trim().isEmpty()) "Please enter your name" else "Please enter your review"
-                            }
-                        } else if (submitSuccess) {
-                            showAddReviewDialog = false
-                            submitSuccess = false
+                            },
+                            enabled = !isSubmitting,
+                        ) {
+                            Text(if (isSubmitting) "Submitting..." else if (submitSuccess) "Done" else "Submit")
                         }
                     },
                     dismissButton = {
-                        Text(
-                            text = "Cancel",
-                            style = TextStyle(
-                                fontFamily = Inter,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 15.sp,
-                                color = Primary,
-                            ),
-                        )
+                        TextButton(
+                            onClick = {
+                                showAddReviewDialog = false
+                                reviewName = ""
+                                reviewQuote = ""
+                                reviewRating = 5
+                                submitError = null
+                                submitSuccess = false
+                            },
+                            enabled = !isSubmitting,
+                        ) { Text("Cancel") }
                     },
                     title = {
                         Text(
@@ -355,13 +346,6 @@ fun ReviewsScreen() {
                                     label = { Text(text = "Your name", style = TextStyle(fontFamily = Inter, fontSize = 14.sp, color = MutedForeground)) },
                                     singleLine = true,
                                     enabled = !isSubmitting && !submitSuccess,
-                                    colors = TextFieldDefaults.textFieldColors(
-                                        containerColor = Card,
-                                        focusedContainerColor = Card,
-                                        textColor = Primary,
-                                        labelColor = MutedForeground,
-                                        cursorColor = Primary,
-                                    ),
                                 )
                                 Text(
                                     text = "Rating",
@@ -385,11 +369,12 @@ fun ReviewsScreen() {
                                                 .border(if (star <= reviewRating) 0.dp else 1.dp, Border, RoundedCornerShape(8.dp)),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            androidx.compose.material3.Icon(
-                                                imageVector = androidx.compose.material.icons.Icons.Filled.Star,
-                                                contentDescription = "$star star",
-                                                tint = if (star <= reviewRating) PrimaryForeground else MutedForeground,
-                                                modifier = Modifier.size(20.dp),
+                                            Text(
+                                                text = "★",
+                                                style = TextStyle(
+                                                    fontSize = 20.sp,
+                                                    color = if (star <= reviewRating) PrimaryForeground else MutedForeground,
+                                                ),
                                             )
                                         }
                                     }
@@ -413,13 +398,6 @@ fun ReviewsScreen() {
                                     maxLines = 6,
                                     label = { Text(text = "Tell us about your experience...", style = TextStyle(fontFamily = Inter, fontSize = 14.sp, color = MutedForeground)) },
                                     enabled = !isSubmitting && !submitSuccess,
-                                    colors = TextFieldDefaults.textFieldColors(
-                                        containerColor = Card,
-                                        focusedContainerColor = Card,
-                                        textColor = Primary,
-                                        labelColor = MutedForeground,
-                                        cursorColor = Primary,
-                                    ),
                                 )
                                 submitError?.let {
                                     Text(
