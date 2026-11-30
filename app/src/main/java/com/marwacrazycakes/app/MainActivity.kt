@@ -68,12 +68,13 @@ import androidx.lifecycle.lifecycleScope
 import com.marwacrazycakes.app.assistant.AssistantOverlay
 import com.marwacrazycakes.app.assistant.AssistantPage
 import com.marwacrazycakes.app.data.ContentRepository
-import com.marwacrazycakes.app.ui.components.AppImage
 import com.marwacrazycakes.app.ui.components.Eyebrow
+import com.marwacrazycakes.app.ui.components.BrandAssetImage
 import com.marwacrazycakes.app.ui.components.ScriptTitle
 import com.marwacrazycakes.app.ui.components.WatermarkPattern
 import com.marwacrazycakes.app.ui.components.rememberIsWide
 import com.marwacrazycakes.app.ui.screens.AboutScreen
+import com.marwacrazycakes.app.ui.screens.AdminThemesScreen
 import com.marwacrazycakes.app.ui.screens.ContactScreen
 import com.marwacrazycakes.app.ui.screens.GalleryScreen
 import com.marwacrazycakes.app.ui.screens.HomeScreen
@@ -103,6 +104,7 @@ enum class Screen(val navLabel: String, val icon: ImageVector) {
     Reviews("Reviews", Icons.Filled.Star),
     Pricing("Pricing", Icons.Filled.LocalOffer),
     Contact("Contact", Icons.Filled.Email),
+    Themes("Themes", Icons.Filled.Star),
 }
 
 class MainActivity : ComponentActivity() {
@@ -193,11 +195,10 @@ private fun SplashScreen(loading: Boolean) {
                     .background(Color.White),
                 contentAlignment = Alignment.Center,
             ) {
-                AppImage(
-                    src = "/assets/crazy/logo.png",
+                BrandAssetImage(
+                    assetPath = "images/logo.png",
                     contentDescription = "Marwa Crazy Cakes",
-                    modifier = Modifier.size(120.dp),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(10.dp),
                 )
             }
             Spacer(modifier = Modifier.height(26.dp))
@@ -287,6 +288,7 @@ fun AppRoot() {
         Screen.Reviews -> AssistantPage.Reviews
         Screen.Pricing -> AssistantPage.Pricing
         Screen.Contact -> AssistantPage.Contact
+        Screen.Themes -> AssistantPage.Home
     }
 
     fun navigate(screen: Screen, category: String? = null) {
@@ -361,6 +363,7 @@ private fun KeyedContent(
             Screen.Reviews -> ReviewsScreen()
             Screen.Pricing -> PricingScreen(onNavigate = onNavigate)
             Screen.Contact -> ContactScreen()
+            Screen.Themes -> AdminThemesScreen()
         }
     }
 }
@@ -391,11 +394,10 @@ private fun Sidebar(current: Screen, onSelect: (Screen) -> Unit) {
                     .border(1.dp, Border, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                AppImage(
-                    src = "/assets/crazy/logo.png",
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                BrandAssetImage(
+                    assetPath = "images/logo.png",
+                    contentDescription = "Marwa Crazy Cakes",
+                    modifier = Modifier.fillMaxSize().padding(5.dp),
                 )
             }
             Text(

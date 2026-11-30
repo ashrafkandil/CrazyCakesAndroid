@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,7 +57,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -70,6 +67,7 @@ import com.marwacrazycakes.app.data.GalleryVideo
 import com.marwacrazycakes.app.ui.components.AppImage
 import com.marwacrazycakes.app.ui.components.PrimaryButton
 import com.marwacrazycakes.app.ui.components.SectionHeading
+import com.marwacrazycakes.app.ui.components.VideoThumbnail
 import com.marwacrazycakes.app.ui.components.WatermarkPattern
 import com.marwacrazycakes.app.ui.components.rememberIsWide
 import com.marwacrazycakes.app.ui.theme.Border
@@ -109,13 +107,11 @@ fun GalleryScreen(onNavigate: (Screen) -> Unit, initialCategory: String? = null)
         ContentRepository.getGallery(category.takeUnless { it == "all" }, page, shuffleSeed)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 56.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 56.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         SectionHeading(
             title = ContentRepository.text("gallery.title"),
             eyebrow = ContentRepository.text("gallery.eyebrow"),
@@ -202,14 +198,19 @@ fun GalleryScreen(onNavigate: (Screen) -> Unit, initialCategory: String? = null)
                             ) {
                                 WatermarkPattern(
                                     modifier = Modifier.fillMaxSize(),
-                                    tileSize = 48.dp,
-                                    opacity = 0.08f,
+                                    tileSize = 88.dp,
+                                    opacity = 0.055f,
                                 )
                                 AppImage(
                                     src = image.src,
                                     contentDescription = image.alt,
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Fit,
+                                )
+                                WatermarkPattern(
+                                    modifier = Modifier.fillMaxSize(),
+                                    tileSize = 48.dp,
+                                    opacity = 0.08f,
                                 )
                             }
                         }
@@ -312,6 +313,7 @@ fun GalleryScreen(onNavigate: (Screen) -> Unit, initialCategory: String? = null)
             )
         }
     }
+    }
 
     lightbox?.let { state ->
         ImageLightbox(
@@ -358,13 +360,13 @@ private fun VideoTile(video: GalleryVideo, width: androidx.compose.ui.unit.Dp, o
             .border(2.dp, Foreground, RoundedCornerShape(8.dp))
             .clickable { onClick() },
     ) {
-        WatermarkPattern(modifier = Modifier.fillMaxSize(), tileSize = 48.dp, opacity = 0.08f)
-        AppImage(
-            src = ContentRepository.posterFor(video),
+        VideoThumbnail(
+            src = video.src,
             contentDescription = video.title,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
         )
+        WatermarkPattern(modifier = Modifier.fillMaxSize(), tileSize = 88.dp, opacity = 0.055f)
         Box(
             modifier = Modifier.fillMaxSize().background(OverlaySoft),
             contentAlignment = Alignment.Center,
@@ -495,14 +497,9 @@ private fun ImageLightbox(images: List<GalleryImage>, initialIndex: Int, onClose
 private fun VideoLightbox(videos: List<GalleryVideo>, initialIndex: Int, onClose: () -> Unit) {
     val context = LocalContext.current
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, (videos.size - 1).coerceAtLeast(0))) }
-    var useBundled by remember(index) { mutableStateOf(false) }
     val video = videos[index]
-    val contentVersion by ContentRepository.contentVersion.collectAsState()
-    val asset = remember(video.src) { ContentRepository.mediaAssetUri(video.src) }
-    val remote = remember(video.src, useBundled, contentVersion) {
-        if (useBundled || contentVersion == "bundled") null else ContentRepository.contentMediaUrl(video.src)
-    }
-    val source = remote ?: asset
+    var videoUnavailable by remember(index) { mutableStateOf(false) }
+    val source = remember(video.src) { ContentRepository.contentMediaUrl(video.src) }
     val player = remember { ExoPlayer.Builder(context).build() }
 
     DisposableEffect(player) {
@@ -512,15 +509,19 @@ private fun VideoLightbox(videos: List<GalleryVideo>, initialIndex: Int, onClose
     }
     DisposableEffect(player, index) {
         val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                if (!useBundled && asset != null) useBundled = true
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                videoUnavailable = true
             }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
     LaunchedEffect(index, source) {
-        if (source == null) return@LaunchedEffect
+        videoUnavailable = source == null
+        if (source == null) {
+            player.clearMediaItems()
+            return@LaunchedEffect
+        }
         player.setMediaItem(MediaItem.fromUri(source))
         player.prepare()
         player.playWhenReady = true
@@ -541,7 +542,7 @@ private fun VideoLightbox(videos: List<GalleryVideo>, initialIndex: Int, onClose
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "${video.title} \u00B7 ${video.categoryTitle}",
+                    text = video.title,
                     style = TextStyle(
                         fontFamily = Inter,
                         fontSize = 13.sp,
@@ -571,16 +572,24 @@ private fun VideoLightbox(videos: List<GalleryVideo>, initialIndex: Int, onClose
                     )
                 }
             }
-            AndroidView(
-                factory = { viewContext ->
-                    PlayerView(viewContext).apply {
-                        this.player = player
-                        useController = true
-                        keepScreenOn = true
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
-            )
+            Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                AndroidView(
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            this.player = player
+                            useController = true
+                            keepScreenOn = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                )
+                if (videoUnavailable) {
+                    Text(
+                        text = "Video unavailable",
+                        style = TextStyle(fontFamily = Inter, fontSize = 14.sp, color = PrimaryForeground),
+                    )
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -2,6 +2,7 @@ package com.marwacrazycakes.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.marwacrazycakes.app.data.ContentRepository
+import com.marwacrazycakes.app.data.ApiClient
 import com.marwacrazycakes.app.data.QuoteDraftStore
 import com.marwacrazycakes.app.data.SocialLink
 import com.marwacrazycakes.app.ui.components.AppTextField
@@ -76,6 +78,9 @@ import com.marwacrazycakes.app.ui.theme.MutedForeground
 import com.marwacrazycakes.app.ui.theme.Overlay
 import com.marwacrazycakes.app.ui.theme.Primary
 import com.marwacrazycakes.app.ui.theme.PrimaryForeground
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -98,7 +103,7 @@ fun ContactScreen() {
     var submitted by rememberSaveable { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
-    var smsSent by remember { mutableStateOf(false) }
+    var notificationSent by remember { mutableStateOf(false) }
 
     val draft by QuoteDraftStore.draft.collectAsState()
     LaunchedEffect(draft) {
@@ -145,8 +150,26 @@ fun ContactScreen() {
             context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(url)))
             QuoteDraftStore.clear()
             submitted = true
-            // Send SMS notification to admin if enabled
-            sendSmsNotification()
+            if (ContentRepository.telegramContactNotificationsEnabled()) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val result = ApiClient.sendTelegramNotification(
+                            name = name.trim(),
+                            eventType = eventType,
+                            eventDate = eventDate.trim(),
+                        )
+                        if (result.isSuccess) {
+                            androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                                notificationSent = true
+                            }
+                        } else {
+                            Log.w("ContactScreen", "Failed to send Telegram notification: ${result.errorMessage}")
+                        }
+                    } catch (e: Exception) {
+                        Log.w("ContactScreen", "Telegram notification failed", e)
+                    }
+                }
+            }
         } catch (_: Exception) {
             sendError = "We could not open your email app. Email $supportEmail or call " +
                 "${ContentRepository.text("contact.phone")} to send your request."
@@ -155,35 +178,11 @@ fun ContactScreen() {
         }
     }
 
-    fun sendSmsNotification() {
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val result = ApiClient.sendSmsNotification(
-                    name = name.trim(),
-                    eventType = eventType,
-                    eventDate = eventDate.trim()
-                )
-                if (result.isSuccess) {
-                    androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { snapshot ->
-                        smsSent = true
-                    }
-                } else {
-                    Log.w("ContactScreen", "Failed to send SMS notification: ${result.errorMessage}")
-                }
-            } catch (e: Exception) {
-                Log.w("ContactScreen", "SMS notification failed", e)
-            }
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 56.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    Column(modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 56.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         SectionHeading(
             title = ContentRepository.text("contact.title"),
             eyebrow = ContentRepository.text("contact.eyebrow"),
@@ -401,6 +400,7 @@ fun ContactScreen() {
                 form()
                 aside()
             }
+        }
         }
     }
 

@@ -25,9 +25,6 @@ data class GalleryVideo(
     val src: String,
     val title: String,
     val sort: Int,
-    val categoryId: Int,
-    val slug: String,
-    val categoryTitle: String,
 )
 
 data class GalleryPage(
@@ -59,6 +56,13 @@ data class SocialLink(
     val active: Boolean,
 )
 
+data class EmailConfig(
+    val host: String,
+    val port: Int,
+    val user: String,
+    val password: String,
+)
+
 data class ContentSnapshot(
     val categories: List<GalleryCategory> = emptyList(),
     val images: List<GalleryImage> = emptyList(),
@@ -68,4 +72,11 @@ data class ContentSnapshot(
     val eventTypes: List<String> = emptyList(),
     val socialLinks: List<SocialLink> = emptyList(),
     val emailNotificationsEnabled: Boolean = true,
+    val telegramContactNotificationsEnabled: Boolean = false,
+    val telegramReviewNotificationsEnabled: Boolean = false,
+    val telegramBotToken: String = "",
+    val telegramChatId: String = "",
+    val emailConfig: EmailConfig = EmailConfig("", 587, "", ""),
+    val adminPhone: String = "+15551234567",
+    val geminiApiKey: String = "",
 )

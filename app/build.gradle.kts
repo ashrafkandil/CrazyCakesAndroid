@@ -28,7 +28,6 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        buildConfigField("String", "GEMINI_API_KEY", quoted(configValue("GEMINI_API_KEY", "")))
         buildConfigField("String", "GEMINI_MODEL", quoted(configValue("GEMINI_MODEL", "")))
         buildConfigField(
             "String",
@@ -45,6 +44,8 @@ android {
                 ),
             ),
         )
+        buildConfigField("String", "TURSO_DATABASE_URL", quoted(configValue("TURSO_DATABASE_URL", "")))
+        buildConfigField("String", "TURSO_AUTH_TOKEN", quoted(configValue("TURSO_AUTH_TOKEN", "")))
     }
 
     androidResources {
@@ -93,6 +94,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.google.code.gson:gson:2.10.1")
     implementation("androidx.media3:media3-exoplayer:1.9.4")
     implementation("androidx.media3:media3-ui:1.9.4")
     debugImplementation("androidx.compose.ui:ui-tooling")

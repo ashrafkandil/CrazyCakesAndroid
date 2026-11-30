@@ -38,8 +38,9 @@ import androidx.compose.ui.unit.sp
 import com.marwacrazycakes.app.Screen
 import com.marwacrazycakes.app.data.ContentRepository
 import com.marwacrazycakes.app.ui.components.AppImage
+import com.marwacrazycakes.app.ui.components.BrandAssetImage
 import com.marwacrazycakes.app.ui.components.AutoFitScriptTitle
-import com.marwacrazycakes.app.ui.components.BrandFooter
+import com.marwacrazycakes.app.ui.components.WatermarkPattern
 import com.marwacrazycakes.app.ui.components.Eyebrow
 import com.marwacrazycakes.app.ui.components.PrimaryButton
 import com.marwacrazycakes.app.ui.components.ScriptTitle
@@ -51,30 +52,32 @@ import com.marwacrazycakes.app.ui.theme.Border
 import com.marwacrazycakes.app.ui.theme.Card
 import com.marwacrazycakes.app.ui.theme.Inter
 import com.marwacrazycakes.app.ui.theme.MutedForeground
+import com.marwacrazycakes.app.ui.theme.Muted
 import com.marwacrazycakes.app.ui.theme.Primary
 import kotlin.math.min
 import kotlinx.coroutines.delay
 
-private data class HeroSlide(val src: String, val alt: String)
+private data class HeroSlide(val assetPath: String, val alt: String)
 
-private data class DestinationCard(val screen: Screen, val image: String, val keyId: String)
-
-private val heroSlides = listOf(
-    HeroSlide("/assets/crazy/hero-1.jpg", "Jaw-dropping sculpted cake masterpiece"),
-    HeroSlide("/assets/crazy/hero-2.jpg", "Sophisticated multi-tiered wedding cake with edible flowers"),
-    HeroSlide("/assets/crazy/hero-3.jpg", "Whimsical sculpted cake with playful design"),
-    HeroSlide("/assets/crazy/hero-4.jpg", "Fine edible detailing with sugar flowers and gold leaf"),
+private val homeHeroSlides = listOf(
+    HeroSlide("images/hero-1.jpg", "Sculpted cake masterpiece"),
+    HeroSlide("images/hero-2.jpg", "Decorated wedding cake"),
+    HeroSlide("images/hero-3.jpg", "Whimsical custom cake"),
+    HeroSlide("images/hero-4.jpg", "Handcrafted sugar flowers"),
 )
 
-private val cards = listOf(
-    DestinationCard(Screen.About, "/assets/crazy/Marwa.png", "about"),
-    DestinationCard(Screen.Gallery, "/assets/crazy/celebration-1.JPEG", "gallery"),
-    DestinationCard(Screen.Reviews, "/assets/crazy/Testimony.png", "reviews"),
-    DestinationCard(Screen.Pricing, "/assets/crazy/pricing.jpeg", "pricing"),
-)
+private data class DestinationCard(val screen: Screen, val image: String?, val keyId: String)
 
 @Composable
 fun HomeScreen(onNavigate: (Screen) -> Unit) {
+    val databaseImages = ContentRepository.galleryImagesForDisplay()
+    val heroSlides = homeHeroSlides
+    val cards = listOf(
+        DestinationCard(Screen.About, databaseImages.getOrNull(4)?.src, "about"),
+        DestinationCard(Screen.Gallery, databaseImages.getOrNull(5)?.src, "gallery"),
+        DestinationCard(Screen.Reviews, databaseImages.getOrNull(6)?.src, "reviews"),
+        DestinationCard(Screen.Pricing, databaseImages.getOrNull(7)?.src, "pricing"),
+    )
     val isWide = rememberIsWide()
     val configuration = LocalConfiguration.current
     val width = configuration.screenWidthDp.toFloat()
@@ -88,9 +91,10 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
         560f,
     ).dp
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val pagerState = rememberPagerState(pageCount = { heroSlides.size })
+    val pagerState = rememberPagerState(pageCount = { heroSlides.size.coerceAtLeast(1) })
 
-    LaunchedEffect(pagerState) {
+    LaunchedEffect(pagerState, heroSlides.size) {
+        if (heroSlides.size < 2) return@LaunchedEffect
         while (true) {
             delay(6500)
             val next = (pagerState.settledPage + 1) % heroSlides.size
@@ -107,15 +111,21 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = statusBar)
-                .height(heroHeight),
+                .height(heroHeight)
+                .background(Muted),
         ) {
-            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                AppImage(
-                    src = heroSlides[page].src,
-                    contentDescription = heroSlides[page].alt,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                )
+            if (heroSlides.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize().background(Background))
+            } else {
+                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    BrandAssetImage(
+                        assetPath = heroSlides[page].assetPath,
+                        contentDescription = heroSlides[page].alt,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                WatermarkPattern(modifier = Modifier.fillMaxSize(), tileSize = 88.dp, opacity = 0.055f)
             }
         }
 
@@ -208,8 +218,6 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
                 onClick = { onNavigate(Screen.Contact) },
             )
         }
-
-        BrandFooter()
     }
 }
 
@@ -234,12 +242,14 @@ private fun TeaserCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f),
         ) {
-            AppImage(
-                src = card.image,
-                contentDescription = ContentRepository.text("home.card.${card.keyId}.alt"),
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.FillBounds,
-            )
+            if (card.image != null) {
+                AppImage(
+                    src = card.image,
+                    contentDescription = ContentRepository.text("home.card.${card.keyId}.alt"),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
         }
         Column(modifier = Modifier.padding(24.dp)) {
             ScriptTitle(

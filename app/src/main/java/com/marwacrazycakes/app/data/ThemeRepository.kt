@@ -1,9 +1,13 @@
 package com.marwacrazycakes.app.data
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 data class Theme(
     val id: Int,
@@ -24,18 +28,18 @@ data class Theme(
     val sort: Int,
 ) {
     fun toColorScheme() = androidx.compose.material3.lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(this.primaryColor),
-        onPrimary = androidx.compose.ui.graphics.Color(this.primaryForeground),
-        secondary = androidx.compose.ui.graphics.Color(this.secondaryColor),
-        onSecondary = androidx.compose.ui.graphics.Color(this.secondaryForeground),
-        background = androidx.compose.ui.graphics.Color(this.background),
-        onBackground = androidx.compose.ui.graphics.Color(this.secondaryForeground), // Using secondaryForeground as onBackground
-        surface = androidx.compose.ui.graphics.Color(this.surface),
-        onSurface = androidx.compose.ui.graphics.Color(this.secondaryForeground),
-        surfaceVariant = androidx.compose.ui.graphics.Color(this.muted),
-        onSurfaceVariant = androidx.compose.ui.graphics.Color(this.mutedForeground),
-        outline = androidx.compose.ui.graphics.Color(this.border),
-        outlineVariant = androidx.compose.ui.graphics.Color(this.border),
+        primary = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.primaryColor)),
+        onPrimary = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.primaryForeground)),
+        secondary = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.secondaryColor)),
+        onSecondary = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.secondaryForeground)),
+        background = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.background)),
+        onBackground = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.secondaryForeground)),
+        surface = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.surface)),
+        onSurface = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.secondaryForeground)),
+        surfaceVariant = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.muted)),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.mutedForeground)),
+        outline = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.border)),
+        outlineVariant = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(this.border)),
     )
 }
 
@@ -45,92 +49,123 @@ object ThemeRepository {
 
     @Volatile private var cachedThemes: List<Theme>? = null
     @Volatile private var defaultTheme: Theme? = null
-    private val cacheMutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var cachedFromFallback = false
+    @Volatile var loadError: String? = null
+        private set
+    private val _activeTheme = MutableStateFlow<Theme?>(null)
+    val activeTheme: StateFlow<Theme?> = _activeTheme.asStateFlow()
+    private val cacheMutex = Mutex()
 
     suspend fun init(context: Context) = withContext(Dispatchers.IO) {
-        loadThemesFromDatabase(context)
+        loadThemesFromTurso()
     }
 
-    private fun loadThemesFromDatabase(context: Context) {
-        val dbPath = context.getDatabasePath("crazy-cakes.db").absolutePath
-        val db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READWRITE)
+    private suspend fun loadThemesFromTurso() {
+        cacheMutex.withLock {
+            try {
+                val result = TursoClient.query("""
+                    SELECT id, name, primary_color, primary_foreground, secondary_color, secondary_foreground,
+                           background, surface, muted, muted_foreground, border, gold, overlay, blush, is_default, sort
+                    FROM themes ORDER BY sort, id
+                """.trimIndent())
 
-        try {
-            val cursor = db.rawQuery(
-                "SELECT id, name, primary_color, primary_foreground, secondary_color, secondary_foreground, " +
-                    "background, surface, muted, muted_foreground, border, gold, overlay, blush, is_default, sort " +
-                    "FROM themes ORDER BY sort, id",
-                null
-            )
+                val themes = mutableListOf<Theme>()
+                var default: Theme? = null
 
-            val themes = mutableListOf<Theme>()
-            var default: Theme? = null
+                result.rows.forEach { row ->
+                    val theme = Theme(
+                        id = (row["id"] as Number).toInt(),
+                        name = row["name"] as String,
+                        primaryColor = row["primary_color"] as String,
+                        primaryForeground = row["primary_foreground"] as String,
+                        secondaryColor = row["secondary_color"] as String,
+                        secondaryForeground = row["secondary_foreground"] as String,
+                        background = row["background"] as String,
+                        surface = row["surface"] as String,
+                        muted = row["muted"] as String,
+                        mutedForeground = row["muted_foreground"] as String,
+                        border = row["border"] as String,
+                        gold = row["gold"] as String,
+                        overlay = row["overlay"] as String,
+                        blush = row["blush"] as String,
+                        isDefault = (row["is_default"] as Number).toInt() == 1,
+                        sort = (row["sort"] as Number).toInt()
+                    )
+                    themes.add(theme)
+                    if (theme.isDefault) default = theme
+                }
 
-            while (cursor.moveToNext()) {
-                val theme = Theme(
-                    id = cursor.getInt(0),
-                    name = cursor.getString(1),
-                    primaryColor = cursor.getString(2),
-                    primaryForeground = cursor.getString(3),
-                    secondaryColor = cursor.getString(4),
-                    secondaryForeground = cursor.getString(5),
-                    background = cursor.getString(6),
-                    surface = cursor.getString(7),
-                    muted = cursor.getString(8),
-                    mutedForeground = cursor.getString(9),
-                    border = cursor.getString(10),
-                    gold = cursor.getString(11),
-                    overlay = cursor.getString(11), // Using gold as overlay fallback
-                    blush = cursor.getString(13),
-                    isDefault = cursor.getInt(14) == 1,
-                    sort = cursor.getInt(15)
+                val selectedResult = TursoClient.query("""
+                    SELECT t.id FROM themes t
+                    JOIN app_themes a ON a.default_theme_id = t.id
+                    WHERE a.app_id = ? LIMIT 1
+                """.trimIndent(), listOf("android"))
+                val selectedId = (selectedResult.rows.firstOrNull()?.get("id") as? Number)?.toInt()
+                val selected = themes.firstOrNull { it.id == selectedId } ?: default ?: themes.firstOrNull()
+                cachedThemes = themes.map { it.copy(isDefault = it.id == selected?.id) }
+                defaultTheme = selected
+                cachedFromFallback = false
+                loadError = null
+                _activeTheme.value = defaultTheme
+            } catch (e: Exception) {
+                android.util.Log.e(TAG, "Failed to load themes from Turso", e)
+                loadError = e.message ?: "Could not load themes"
+                // Fallback to defaults if Turso fails; cachedFromFallback lets
+                // callers retry the network load instead of trusting this list.
+                cachedFromFallback = true
+                cachedThemes = listOf(
+                    Theme(
+                        id = 1,
+                        name = "Pink",
+                        primaryColor = "#e8b4b8",
+                        primaryForeground = "#ffffff",
+                        secondaryColor = "#fce4ec",
+                        secondaryForeground = "#4a2c2e",
+                        background = "#fdf8f8",
+                        surface = "#ffffff",
+                        muted = "#f5e6e6",
+                        mutedForeground = "#8b6b6b",
+                        border = "#e8b4b8",
+                        gold = "#d4a574",
+                        overlay = "#00000040",
+                        blush = "#ffe4e6",
+                        isDefault = true,
+                        sort = 1
+                    )
                 )
-                themes.add(theme)
-                if (theme.isDefault) default = theme
+                defaultTheme = cachedThemes?.first()
+                _activeTheme.value = defaultTheme
             }
-            cursor.close()
-
-            cachedThemes = themes
-            defaultTheme = default ?: themes.firstOrNull()
-        } finally {
-            // Don't close - database is managed elsewhere
         }
     }
 
     suspend fun getThemes(): List<Theme> = withContext(Dispatchers.IO) {
-        cacheMutex.withLock {
-            if (cachedThemes == null) {
-                val context = com.marwacrazycakes.app.MainActivity.getAppContext()
-                loadThemesFromDatabase(context)
-            }
-            cachedThemes ?: emptyList()
-        }
+        if (cachedThemes == null || cachedFromFallback) loadThemesFromTurso()
+        cachedThemes ?: emptyList()
     }
 
     suspend fun getDefaultTheme(): Theme? = withContext(Dispatchers.IO) {
         if (defaultTheme == null) {
-            val context = com.marwacrazycakes.app.MainActivity.getAppContext()
-            loadThemesFromDatabase(context)
+            loadThemesFromTurso()
         }
         defaultTheme
     }
 
     suspend fun setDefaultTheme(themeId: Int): Boolean = withContext(Dispatchers.IO) {
-        val dbPath = com.marwacrazycakes.app.MainActivity.getAppContext().getDatabasePath("crazy-cakes.db").absolutePath
-        val db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READWRITE)
-
         try {
-            db.execSQL("UPDATE themes SET is_default = 0")
-            val result = db.execSQL("UPDATE themes SET is_default = 1 WHERE id = ?", arrayOf(themeId.toString()))
+            val result = TursoClient.execute(
+                "UPDATE app_themes SET default_theme_id = ? WHERE app_id = ?",
+                listOf(themeId, "android")
+            )
             if (result > 0) {
                 // Refresh cache
-                val context = com.marwacrazycakes.app.MainActivity.getAppContext()
-                loadThemesFromDatabase(context)
-                return true
+                loadThemesFromTurso()
+                true
+            } else {
+                false
             }
-            return false
-        } finally {
-            // Don't close
+        } catch (e: Exception) {
+            false
         }
     }
 }
